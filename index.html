@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14532d">
+<title>Exam Review</title>
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--text:#1a1d1a;--sub:#5d655e;--line:#d9ded9;--pri:#14532d;--onpri:#fff;
+--okbg:#e3f4e6;--ok:#17602a;--badbg:#fde8e8;--bad:#9b1c1c;--selbg:#e4eefb;--sel:#1d4f91}
+@media(prefers-color-scheme:dark){:root{--bg:#121512;--card:#1c201c;--text:#eef1ee;--sub:#a3aba4;--line:#343a35;--pri:#7fd69a;--onpri:#0c2414;
+--okbg:#173322;--ok:#8fe0a6;--badbg:#3a1a1a;--bad:#f5a3a3;--selbg:#1a2c44;--sel:#9cc4f5}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-text-size-adjust:100%}
+#app{max-width:560px;margin:0 auto;padding:20px 16px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:22px;margin:0 0 16px}
+h2{font-size:17px;margin:24px 0 8px}
+p{margin:0 0 8px}
+.sub{color:var(--sub);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 12px}
+.big{font-size:26px;font-weight:600;margin:0}
+button{font:inherit;min-height:48px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);width:100%;margin:0 0 10px;cursor:pointer}
+button.pri{background:var(--pri);color:var(--onpri);border-color:var(--pri);font-weight:600}
+button.opt{display:flex;gap:12px;text-align:left;align-items:flex-start}
+button.opt b{min-width:18px}
+button.sel{background:var(--selbg);border-color:var(--sel);color:var(--sel)}
+button.ok{background:var(--okbg);border-color:var(--ok);color:var(--ok)}
+button.bad{background:var(--badbg);border-color:var(--bad);color:var(--bad)}
+button.small{width:auto;min-height:40px;margin:0;padding:6px 12px}
+textarea{width:100%;min-height:180px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);margin:0 0 10px}
+.bar{height:6px;background:var(--line);border-radius:3px;margin:0 0 20px;overflow:hidden}
+.bar div{height:6px;background:var(--pri)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.item{border-bottom:1px solid var(--line);padding:12px 0}
+.err{color:var(--bad);font-size:14px;min-height:20px}
+.good{color:var(--ok)}
+.q{font-size:18px;font-weight:600;margin:0 0 16px}
+label.chk{display:flex;gap:10px;align-items:center;margin:4px 0 16px;font-size:15px}
+input[type=checkbox]{width:20px;height:20px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+var KEY = 'exam-review-bank';
+var L = 'ABCDEFGH';
+var S = { view: 'home', shuffle: true, last: null, qs: [] };
+var Q = null, note = '', noteBad = false;
+
+function load() {
+  try {
+    var d = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (d && Array.isArray(d.qs)) { S.qs = d.qs; S.last = d.last || null; }
+  } catch (e) {}
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify({ qs: S.qs, last: S.last })); } catch (e) {}
+}
+
+function h(tag, attrs) {
+  var e = document.createElement(tag), k, i;
+  attrs = attrs || {};
+  for (k in attrs) {
+    if (k === 'text') e.textContent = attrs[k];
+    else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  }
+  for (i = 2; i < arguments.length; i++) {
+    [].concat(arguments[i]).forEach(function (c) { if (c != null) e.append(c); });
+  }
+  return e;
+}
+
+function parse(txt) {
+  var out = [], skip = 0;
+  txt.replace(/\r/g, '').split(/\n\s*\n/).forEach(function (block) {
+    var lines = block.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!lines.length) return;
+    var q = [], o = [], a = -1, e = '';
+    lines.forEach(function (l) {
+      var m;
+      if ((m = l.match(/^answer\s*[:\-]\s*\(?([A-Ha-h])\)?/i))) a = L.indexOf(m[1].toUpperCase());
+      else if ((m = l.match(/^explanation\s*[:\-]\s*(.*)/i))) e = m[1];
+      else if ((m = l.match(/^(\*?)\s*\(?([A-Ha-h])[\.\)]\s+(.*)/))) {
+        if (m[1]) a = o.length;
+        var t = m[3];
+        if (/\*$/.test(t)) { a = o.length; t = t.replace(/\s*\*$/, ''); }
+        o.push(t);
+      } else if (!o.length) q.push(l.replace(/^\d+[\.\)]\s*/, ''));
+    });
+    if (q.length && o.length >= 2 && a >= 0 && a < o.length) out.push({ q: q.join(' '), o: o, a: a, e: e });
+    else skip++;
+  });
+  return { out: out, skip: skip };
+}
+
+function addFromText(txt) {
+  var r = parse(txt);
+  if (!r.out.length) {
+    note = 'No valid questions found. Each needs lettered options and a marked answer.';
+    noteBad = true;
+  } else {
+    S.qs = S.qs.concat(r.out); save();
+    note = r.out.length + ' added' + (r.skip ? ', ' + r.skip + ' skipped.' : '.');
+    noteBad = false;
+  }
+  render();
+}
+
+function exportText() {
+  return S.qs.map(function (it) {
+    var s = it.q + '\n' + it.o.map(function (t, i) { return (i === it.a ? '*' : '') + L[i] + '. ' + t; }).join('\n');
+    return s + (it.e ? '\nExplanation: ' + it.e : '');
+  }).join('\n\n');
+}
+
+function go(v) { S.view = v; note = ''; render(); window.scrollTo(0, 0); }
+
+function start(idxs) {
+  var o = (idxs || S.qs.map(function (_, i) { return i; })).slice();
+  if (S.shuffle) for (var i = o.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1)), t = o[i]; o[i] = o[j]; o[j] = t;
+  }
+  Q = { order: o, i: 0, picked: null, done: false, score: 0, wrong: [], err: '' };
+  go('quiz');
+}
+
+function home() {
+  var cb = h('input', { type: 'checkbox', onchange: function (e) { S.shuffle = e.target.checked; } });
+  cb.checked = S.shuffle;
+  return [
+    h('h1', { text: 'Exam review' }),
+    h('div', { class: 'card' }, h('p', { class: 'sub', text: 'Questions in bank' }), h('p', { class: 'big', text: String(S.qs.length) })),
+    h('div', { class: 'card' }, h('p', { class: 'sub', text: 'Last score' }),
+      h('p', { class: 'big', text: S.last ? S.last.s + ' of ' + S.last.t + ' (' + Math.round(100 * S.last.s / S.last.t) + '%)' : 'Not taken yet' })),
+    h('label', { class: 'chk' }, cb, 'Shuffle question order'),
+    h('button', { class: 'pri', onclick: function () {
+      if (!S.qs.length) { note = 'Import some questions first.'; noteBad = true; render(); return; }
+      start();
+    } }, 'Start review'),
+    h('button', { onclick: function () { go('edit'); } }, 'Import and manage questions'),
+    h('p', { class: 'err', text: note })
+  ];
+}
+
+function quiz() {
+  var it = S.qs[Q.order[Q.i]], t = Q.order.length, right = Q.picked === it.a;
+  var opts = it.o.map(function (txt, i) {
+    var c = 'opt';
+    if (Q.done) { if (i === it.a) c += ' ok'; else if (i === Q.picked) c += ' bad'; }
+    else if (i === Q.picked) c += ' sel';
+    return h('button', { class: c, onclick: function () { if (Q.done) return; Q.picked = i; Q.err = ''; render(); } },
+      h('b', { text: L[i] }), h('span', { text: txt }));
+  });
+  return [
+    h('div', { class: 'row' }, h('p', { class: 'sub', text: 'Question ' + (Q.i + 1) + ' of ' + t }), h('p', { class: 'sub', text: 'Score ' + Q.score })),
+    h('div', { class: 'bar' }, h('div', { style: 'width:' + Math.round(100 * (Q.i + (Q.done ? 1 : 0)) / t) + '%' })),
+    h('p', { class: 'q', text: it.q }),
+    opts,
+    Q.done ? h('div', { class: 'card' },
+      h('p', { class: right ? 'good' : 'err', text: right ? 'Correct' : 'Correct answer: ' + L[it.a] + '. ' + it.o[it.a] }),
+      it.e ? h('p', { class: 'sub', text: it.e }) : null) : null,
+    Q.done
+      ? h('button', { class: 'pri', onclick: function () {
+          if (Q.i + 1 >= t) { S.last = { s: Q.score, t: t }; save(); go('result'); }
+          else { Q.i++; Q.picked = null; Q.done = false; render(); window.scrollTo(0, 0); }
+        } }, Q.i + 1 >= t ? 'See results' : 'Next question')
+      : h('button', { class: 'pri', onclick: function () {
+          if (Q.picked === null) { Q.err = 'Pick an answer first.'; render(); return; }
+          Q.done = true;
+          if (Q.picked === it.a) Q.score++; else Q.wrong.push({ idx: Q.order[Q.i], p: Q.picked });
+          render();
+        } }, 'Check answer'),
+    h('button', { onclick: function () { go('home'); } }, 'Quit'),
+    h('p', { class: 'err', text: Q.err })
+  ];
+}
+
+function result() {
+  var t = Q.order.length;
+  return [
+    h('h1', { text: 'Results' }),
+    h('div', { class: 'card' }, h('p', { class: 'sub', text: 'Your score' }),
+      h('p', { class: 'big', text: Q.score + ' of ' + t + ' (' + Math.round(100 * Q.score / t) + '%)' })),
+    Q.wrong.length ? h('h2', { text: 'Questions to review' }) : h('p', { class: 'good', text: 'Every answer was correct.' }),
+    Q.wrong.map(function (w) {
+      var it = S.qs[w.idx];
+      return h('div', { class: 'item' },
+        h('p', { text: it.q }),
+        h('p', { class: 'err', text: 'You chose: ' + L[w.p] + '. ' + it.o[w.p] }),
+        h('p', { class: 'good sub', text: 'Correct: ' + L[it.a] + '. ' + it.o[it.a] }),
+        it.e ? h('p', { class: 'sub', text: it.e }) : null);
+    }),
+    h('div', { style: 'height:16px' }),
+    Q.wrong.length ? h('button', { class: 'pri', onclick: function () { start(Q.wrong.map(function (w) { return w.idx; })); } }, 'Retry missed') : null,
+    h('button', { onclick: function () { start(); } }, 'Restart all'),
+    h('button', { onclick: function () { go('home'); } }, 'Back to start')
+  ];
+}
+
+function edit() {
+  var ta = h('textarea', { placeholder: 'What is the capital of Japan?\nA. Osaka\n*B. Tokyo\nC. Kyoto\nD. Nagoya\nExplanation: Tokyo has been the capital since 1868.\n\n(blank line between questions)' });
+  var file = h('input', { type: 'file', accept: '.txt,text/plain', style: 'display:none', onchange: function (e) {
+    var f = e.target.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () { addFromText(String(r.result)); };
+    r.readAsText(f);
+  } });
+  return [
+    h('div', { class: 'row' }, h('h1', { text: 'Question bank (' + S.qs.length + ')' }),
+      h('button', { class: 'small', onclick: function () { go('home'); } }, 'Back')),
+    h('p', { class: 'sub', text: 'Paste questions, or import a .txt file. Put an asterisk before the correct option, or add a line like "Answer: B". An "Explanation:" line is optional.' }),
+    ta,
+    h('button', { class: 'pri', onclick: function () {
+      if (!ta.value.trim()) { note = 'Paste at least one question first.'; noteBad = true; render(); return; }
+      addFromText(ta.value);
+    } }, 'Add pasted questions'),
+    file,
+    h('button', { onclick: function () { file.click(); } }, 'Import from .txt file'),
+    h('button', { onclick: function () {
+      if (!S.qs.length) { note = 'Nothing to export yet.'; noteBad = true; render(); return; }
+      ta.value = exportText(); ta.focus(); ta.select();
+    } }, 'Export bank to text box'),
+    h('button', { onclick: function () {
+      if (!S.qs.length || !confirm('Delete all ' + S.qs.length + ' questions?')) return;
+      S.qs = []; save(); note = 'Question bank cleared.'; noteBad = false; render();
+    } }, 'Clear all'),
+    h('p', { class: noteBad ? 'err' : 'err good', text: note }),
+    S.qs.map(function (it, i) {
+      return h('div', { class: 'item row' },
+        h('div', {}, h('p', { text: (i + 1) + '. ' + it.q }), h('p', { class: 'sub', text: 'Answer: ' + L[it.a] + '. ' + it.o[it.a] })),
+        h('button', { class: 'small', 'aria-label': 'Delete question ' + (i + 1), onclick: function () { S.qs.splice(i, 1); save(); note = ''; render(); } }, 'Delete'));
+    })
+  ];
+}
+
+function render() {
+  var v = { home: home, quiz: quiz, result: result, edit: edit }[S.view]();
+  var app = document.getElementById('app');
+  app.replaceChildren.apply(app, [].concat.apply([], v).filter(Boolean));
+}
+
+load();
+render();
+</script>
+</body>
+</html>
